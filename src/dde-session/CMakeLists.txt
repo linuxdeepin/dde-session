@@ -57,6 +57,8 @@ add_executable(dde-session
     main.cpp
     securityloaderhelper.h
     securityloaderhelper.cpp
+    sessionleader.h
+    sessionleader.cpp
     environmentsmanager.h
     environmentsmanager.cpp
     othersmanager.h
