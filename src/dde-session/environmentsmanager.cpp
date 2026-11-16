@@ -19,7 +19,7 @@ EnvironmentsManager::EnvironmentsManager()
     createDBusEnvironments();
 }
 
-void EnvironmentsManager::init()
+void EnvironmentsManager::init(const QDBusConnection &bus)
 {
     qInfo() << "environments manager init";
 
@@ -29,8 +29,8 @@ void EnvironmentsManager::init()
     if (sessionType == "x11") {
         // 从wayland切换到x11后，此环境变量还存在
         // 部分应用以此环境变量是否存在来判断当前是否是wayland环境, 为避免导致的一系列问题，启动后清除它
-        ret = unsetEnv("WAYLAND_DISPLAY");
-        ret = unsetEnv("QT_WAYLAND_SHELL_INTEGRATION");
+        ret = unsetEnv("WAYLAND_DISPLAY", bus);
+        ret = unsetEnv("QT_WAYLAND_SHELL_INTEGRATION", bus);
 
     } else if (sessionType == "wayland") {
         ret = true;
@@ -49,7 +49,7 @@ void EnvironmentsManager::init()
         }
 
         // systemd1
-        org::freedesktop::systemd1::Manager systemd1("org.freedesktop.systemd1", "/org/freedesktop/systemd1", QDBusConnection::sessionBus());
+        org::freedesktop::systemd1::Manager systemd1("org.freedesktop.systemd1", "/org/freedesktop/systemd1", bus);
         QDBusPendingReply<void> replySystemd1 = systemd1.SetEnvironment(envs);
         replySystemd1.waitForFinished();
         if (replySystemd1.isError()) {
@@ -57,7 +57,7 @@ void EnvironmentsManager::init()
         }
 
         // dbus
-        org::freedesktop::DBus dbus("org.freedesktop.DBus", "/org/freedesktop/DBus", QDBusConnection::sessionBus());
+        org::freedesktop::DBus dbus("org.freedesktop.DBus", "/org/freedesktop/DBus", bus);
         EnvInfoList envInfos;
         for (auto it : m_envMap.keys()) {
             envInfos.insert(it, m_envMap[it]);
@@ -146,10 +146,10 @@ void EnvironmentsManager::createDBusEnvironments()
     }
 }
 
-bool EnvironmentsManager::unsetEnv(QString env)
+bool EnvironmentsManager::unsetEnv(const QString &env, const QDBusConnection &bus)
 {
     // dbus
-    org::freedesktop::DBus dbus("org.freedesktop.DBus", "/org/freedesktop/DBus", QDBusConnection::sessionBus());
+    org::freedesktop::DBus dbus("org.freedesktop.DBus", "/org/freedesktop/DBus", bus);
     EnvInfoList envs;
     envs.insert(env, "");
     QDBusPendingReply<void> replyDbus = dbus.UpdateActivationEnvironment(envs);
@@ -160,7 +160,7 @@ bool EnvironmentsManager::unsetEnv(QString env)
     }
 
     // systemd1
-    org::freedesktop::systemd1::Manager systemd1("org.freedesktop.systemd1", "/org/freedesktop/systemd1", QDBusConnection::sessionBus());
+    org::freedesktop::systemd1::Manager systemd1("org.freedesktop.systemd1", "/org/freedesktop/systemd1", bus);
     QDBusPendingReply<void> replySystemd1 = systemd1.UnsetEnvironment(QStringList(env));
     replySystemd1.waitForFinished();
     if (replySystemd1.isError()) {

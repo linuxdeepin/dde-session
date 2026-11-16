@@ -4,66 +4,22 @@
 
 #include <QCoreApplication>
 #include <QCommandLineParser>
-#include <QDBusInterface>
-#include <QDBusServiceWatcher>
-#include <QElapsedTimer>
-#include <QTimer>
 #include <QDebug>
 #include <QtConcurrent>
 
 #include <DLog>
 
-#include <unistd.h>
-#include <sys/wait.h>
-#include <sys/prctl.h>
-
 #include "session1adaptor.h"
 #include "sessionmanager1adaptor.h"
 #include "wmswitcher1adaptor.h"
-#include "org_freedesktop_systemd1_Manager.h"
 #include "utils/fifo.h"
 #include "impl/sessionmanager.h"
 #include "impl/wmswitcher.h"
-#include "impl/iowait/iowaitwatcher.h"
-#include "environmentsmanager.h"
 #include "othersmanager.h"
 #include "securityloaderhelper.h"
+#include "sessionleader.h"
 
 DCORE_USE_NAMESPACE
-
-int startSystemdUnit(org::freedesktop::systemd1::Manager &systemd1, const QString &unitName, const QString &unitType, bool isWait = false)
-{
-    QDBusPendingReply<QDBusObjectPath> reply = systemd1.StartUnit(unitName, unitType);
-    reply.waitForFinished();
-    if (reply.isError()) {
-        qWarning() << "start systemd unit failed:" << unitName;
-        return -1;
-    }
-    qInfo() << "success to start systemd unit:" << unitName << ", job path:" << reply.value().path();
-
-    if (isWait) {
-        QEventLoop eLoop;
-        QTimer timer;
-        QObject::connect(&timer, &QTimer::timeout, &eLoop, &QEventLoop::quit);
-        qInfo() << "start systemd unit, wait begin.";
-        QMetaObject::Connection conn = QObject::connect(&systemd1, &org::freedesktop::systemd1::Manager::JobRemoved, [reply, &eLoop](uint id, const QDBusObjectPath &job, const QString &unit, const QString &result) mutable {
-            qInfo() << "JobRemoved, id:" << id << ", unit:" << unit << ", job:" <<  job.path() << ", result:" << result;
-            if (job.path() == reply.value().path()) {
-                eLoop.quit();
-            }
-        });
-        timer.setSingleShot(true);
-        timer.setInterval(1000 * 30);
-        timer.start();
-        eLoop.exec();
-        timer.stop();
-
-        qInfo() << "start systemd unit, wait end.";
-        QObject::disconnect(conn);
-    }
-
-    return 0;
-}
 
 int main(int argc, char *argv[])
 {
@@ -90,27 +46,12 @@ int main(int argc, char *argv[])
         DLogManager::registerConsoleAppender();
         DLogManager::registerFileAppender();
 
-        EnvironmentsManager().init();
-
-        QString dmService = "dde-session.target";
-        qInfo() << "start dm service:" << dmService;
-        org::freedesktop::systemd1::Manager systemdDBus("org.freedesktop.systemd1", "/org/freedesktop/systemd1", QDBusConnection::sessionBus());
-        startSystemdUnit(systemdDBus, dmService, "replace");
-
-        QDBusServiceWatcher *watcher = new QDBusServiceWatcher("org.deepin.dde.Session1", QDBusConnection::sessionBus(), QDBusServiceWatcher::WatchForUnregistration, &app);
-        watcher->connect(watcher, &QDBusServiceWatcher::serviceUnregistered, [&] {
-            qInfo() << "dde session exit";
-            startSystemdUnit(systemdDBus, "dde-session-exit-task.service", "replace");
-            qApp->quit();
-        });
-        
-        pid_t curPid = getpid();
-        Fifo *fifo = new Fifo(&app);
-        QThreadPool::globalInstance()->start([curPid, fifo]() {
-            qInfo()<<"leader pipe thread id: " << QThread::currentThreadId() << ", pid: " << curPid;
-            fifo->OpenWrite();
-            fifo->Write(QString::number(curPid));
-        });
+        qInfo() << "start dm service:" << QStringLiteral("dde-session.target");
+        SessionLeader leader;
+        if (!leader.start()) {
+            qWarning() << "desktop startup failed; exiting login session";
+            return EXIT_FAILURE;
+        }
         // We started the unit, open <dbus> and sleep forever.
         return app.exec();
     }
@@ -145,7 +86,6 @@ int main(int argc, char *argv[])
     QThreadPool::globalInstance()->start([] {
         OthersManager().init();
     });
-
 
     QThreadPool::globalInstance()->start([&session]() {
         qInfo()<< "systemd service pipe thread id: " << QThread::currentThreadId();
