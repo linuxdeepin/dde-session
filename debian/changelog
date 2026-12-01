@@ -1,3 +1,10 @@
+dde-session (6.2.2) unstable; urgency=medium
+
+  * chore: Sync release-line guard template
+  * fix(session): set desktop identity before Xsession
+
+ -- zhaofangxun <zhaofangxun@uniontech.com>  Tue, 01 Dec 2026 20:26:43 +0800
+
 dde-session (6.2.1) unstable; urgency=medium
 
   * Release 6.2.1
