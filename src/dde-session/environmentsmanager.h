@@ -1,10 +1,11 @@
-// SPDX-FileCopyrightText: 2021 - 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2021-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #ifndef ENVIRONMENTS_MANAGER_H
 #define ENVIRONMENTS_MANAGER_H
 
+#include <QDBusConnection>
 #include <QMap>
 /**
  * @brief The environments_manager class
@@ -15,13 +16,13 @@ class EnvironmentsManager
 public:
     explicit EnvironmentsManager();
 
-    void init();
+    void init(const QDBusConnection &bus = QDBusConnection::sessionBus());
 
 private:
     void createGeneralEnvironments();
     void createDBusEnvironments();
 
-    bool unsetEnv(QString env);
+    bool unsetEnv(const QString &env, const QDBusConnection &bus);
 
 private:
     QMap<QString, QString> m_envMap;
