@@ -34,3 +34,4 @@ TimeoutStartSec=30s
 Slice=session.slice
 Restart=always
 RestartSec=1s
+Environment=QT_XCB_GL_INTEGRATION=xcb_egl
