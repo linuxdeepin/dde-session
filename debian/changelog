@@ -1,3 +1,17 @@
+dde-session (6.3.0) unstable; urgency=medium
+
+  * fix: clean up both LangSelector paths on logout
+  * chore: Sync by
+    https://github.com/linuxdeepin/.github/commit/88d36aea6c90c8d1de4d42
+    c68aebbf72bcb80b1c
+  * chore: Sync release-line guard template
+  * fix(session): set desktop identity before Xsession
+  * fix(session): wait for previous session cleanup before starting
+    desktop
+  * build(systemd): set QT_XCB_GL_INTEGRATION for dde-shell service
+
+ -- Fangxun Zhao <zhaofangxun@uniontech.com>  Thu, 10 Dec 2026 17:30:40 +0800
+
 dde-session (2.0.35) unstable; urgency=medium
 
   * fix: restore the power mode from the active session only
