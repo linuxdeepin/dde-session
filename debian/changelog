@@ -1,3 +1,11 @@
+dde-session (6.2.3.1) unstable; urgency=medium
+
+  * build(systemd): set QT_XCB_GL_INTEGRATION for dde-shell service
+  * fix(session): terminate login1 session on explicit logout
+  * fix(systemd): stop forcing EGL for dde-shell
+
+ -- Zhao Fangxun <zhaofangxun@uniontech.com>  Wed, 16 Dec 2026 15:21:20 +0800
+
 dde-session (6.2.3) unstable; urgency=medium
 
   * Release 6.2.3
