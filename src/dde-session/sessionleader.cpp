@@ -5,6 +5,8 @@
 #include "sessionleader.h"
 
 #include "environmentsmanager.h"
+#include "org_freedesktop_login1_Manager.h"
+#include "org_freedesktop_login1_Session.h"
 #include "utils/fifo.h"
 
 #include <QCoreApplication>
@@ -50,6 +52,42 @@ bool isDisconnectError(const QDBusConnection &bus, const QString &errorName)
             || errorName == QStringLiteral("org.freedesktop.DBus.Error.Disconnected")
             || errorName == QStringLiteral("org.freedesktop.DBus.Error.NoReply")
             || errorName == QStringLiteral("org.freedesktop.DBus.Error.ServiceUnknown");
+}
+
+// Explicit logout ends the session; release its logind session so the
+// session scope does not remain closing/abandoned after dde-session exits.
+void terminateCurrentLoginSession()
+{
+    org::freedesktop::login1::Manager login1Manager(
+            QStringLiteral("org.freedesktop.login1"),
+            QStringLiteral("/org/freedesktop/login1"),
+            QDBusConnection::systemBus());
+    QDBusPendingReply<QDBusObjectPath> pathResult = login1Manager.GetSessionByPID(static_cast<uint>(getpid()));
+    pathResult.waitForFinished();
+    if (pathResult.isError()) {
+        qWarning() << "failed to resolve login1 session:" << pathResult.error().name()
+                   << pathResult.error().message();
+        return;
+    }
+
+    const QString sessionPath = pathResult.value().path();
+    if (sessionPath.isEmpty() || sessionPath == QStringLiteral("/")) {
+        qWarning() << "invalid login1 session path:" << sessionPath;
+        return;
+    }
+
+    org::freedesktop::login1::Session login1Session(
+            QStringLiteral("org.freedesktop.login1"),
+            sessionPath,
+            QDBusConnection::systemBus());
+    QDBusPendingReply<> reply = login1Session.Terminate();
+    reply.waitForFinished();
+    if (reply.isError()) {
+        qWarning() << "failed to terminate login1 session:" << sessionPath
+                   << reply.error().name() << reply.error().message();
+    } else {
+        qInfo() << "terminated login1 session:" << sessionPath;
+    }
 }
 } // namespace
 
@@ -399,6 +437,7 @@ void SessionLeader::onSessionServiceUnregistered()
     qInfo() << "dde session exit";
     if (m_systemd1)
         startSystemdUnit(*m_systemd1, QStringLiteral("dde-session-exit-task.service"), QStringLiteral("replace"));
+    terminateCurrentLoginSession();
     qApp->quit();
 }
 
