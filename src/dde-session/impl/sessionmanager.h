@@ -39,7 +39,7 @@ public:
     void setCurrentSessionPath(QDBusObjectPath value);
 
     void init();
-    void doLogout();
+    bool doLogout();
 
 public Q_SLOTS:
     // DBus Methods
@@ -145,5 +145,6 @@ private:
 
     QMap<uint, Inhibitor *> m_inhibitorMap;
     bool m_inCallRequestLock;
+    bool m_logoutPending = false;
 };
 #endif // SESSIONMANAGER_H

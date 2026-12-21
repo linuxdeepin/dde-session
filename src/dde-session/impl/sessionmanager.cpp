@@ -10,6 +10,7 @@
 
 #include <QCoreApplication>
 #include <QDBusReply>
+#include <QDBusMessage>
 #include <QDBusObjectPath>
 #include <QStandardPaths>
 #include <QJsonDocument>
@@ -187,13 +188,20 @@ void SessionManager::prepareLogout(bool force)
     }
 }
 
-void SessionManager::doLogout()
+bool SessionManager::doLogout()
 {
 #ifndef QT_DEBUG
-    QDBusInterface systemd("org.freedesktop.systemd1", "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager");
-    qInfo() << systemd.call("StartUnit", "dde-session-shutdown.target", "replace-irreversibly");
+    auto reply = m_systemd1ManagerInter->StartUnit(QStringLiteral("dde-session-shutdown.target"),
+                                                  QStringLiteral("replace-irreversibly"));
+    reply.waitForFinished();
+    if (reply.isError()) {
+        qWarning() << "Failed to start session shutdown:" << reply.error();
+        return false;
+    }
+    return true;
 #else
-    qInfo() << "logout completed, bug not now";
+    qInfo() << "Skipping logout in debug build";
+    return false;
 #endif
 }
 
@@ -451,10 +459,40 @@ void SessionManager::RequestLock()
 void SessionManager::RequestLogout()
 {
     qDebug() << "request logout";
+    const auto finishLogout = [this] {
+        prepareLogout(false);
+        clearCurrentTty();
+        return doLogout();
+    };
 
-    prepareLogout(false);
-    clearCurrentTty();
-    doLogout();
+    if (qEnvironmentVariable("XDG_SESSION_TYPE") == QStringLiteral("x11")) {
+        if (m_logoutPending)
+            return;
+        m_logoutPending = true;
+
+        // Use the timed overlay so a failed logout cannot leave input grabbed indefinitely.
+        auto overlay = QDBusMessage::createMethodCall(QStringLiteral("org.deepin.dde.BlackScreen1"),
+                                                      QStringLiteral("/org/deepin/dde/BlackScreen1"),
+                                                      QStringLiteral("org.deepin.dde.BlackScreen1"),
+                                                      QStringLiteral("setActive"));
+        overlay << true;
+        auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(overlay, 1500), this);
+        connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, overlay, finishLogout](QDBusPendingCallWatcher *call) mutable {
+            call->deleteLater();
+            if (call->isError())
+                qWarning() << "Logout overlay unavailable, continuing logout:" << call->error();
+
+            if (!finishLogout()) {
+                overlay.setAutoStartService(false);
+                overlay.setArguments({false});
+                QDBusConnection::sessionBus().call(overlay, QDBus::NoBlock);
+            }
+            m_logoutPending = false;
+        });
+        return;
+    }
+
+    finishLogout();
 }
 
 void SessionManager::RequestReboot()
