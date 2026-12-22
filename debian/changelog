@@ -1,3 +1,9 @@
+dde-session (6.2.4) unstable; urgency=medium
+
+  * fix: harden lock state checks and autostop execution
+
+ -- Fangxun Zhao <zhaofangxun@uniontech.com>  Tue, 22 Dec 2026 19:29:42 +0800
+
 dde-session (6.2.3.1) unstable; urgency=medium
 
   * build(systemd): set QT_XCB_GL_INTEGRATION for dde-shell service
