@@ -9,6 +9,7 @@
 #include "org_deepin_dde_Audio1_Sink.h"
 
 #include <QCoreApplication>
+#include <QDBusConnectionInterface>
 #include <QDBusReply>
 #include <QDBusObjectPath>
 #include <QStandardPaths>
@@ -487,18 +488,17 @@ void SessionManager::RequestSuspend()
 
 void SessionManager::SetLocked(bool lock)
 {
-    // 仅允许dde-lock进程调用
-    QString cmdLine = QString("/proc/%1/cmdline").arg(connection().interface()->servicePid(message().service()).value());
-    QFile file(cmdLine);
-
-    // NOTE: 如果以deepin-turbo进行加速启动，这里是不准确的，可能需要判断desktop文件的全路径，不过deepin-turbo后续应该会放弃支持
-    if (!file.open(QIODevice::ReadOnly)) {
-        qWarning() << "SetLocked: failed to read caller cmdline:" << cmdLine;
+    const auto pid = connection().interface()->servicePid(message().service());
+    if (!pid.isValid() || pid.value() == 0) {
+        qWarning() << "SetLocked: failed to get caller PID";
         return;
     }
-    const QString caller = QString::fromUtf8(file.readAll());
-    if (!caller.startsWith("/usr/bin/dde-lock") && !caller.startsWith("/usr/libexec/deepin/dde-lock")) {
-        qWarning() << "SetLocked: illegal caller:" << caller;
+
+    // 仅允许 dde-lock 调用，不使用调用者可修改的命令行判断身份。
+    const QString executable = QFile::symLinkTarget(QStringLiteral("/proc/%1/exe").arg(pid.value()));
+    if (executable != QStringLiteral("/usr/bin/dde-lock")
+            && executable != QStringLiteral("/usr/libexec/deepin/dde-lock")) {
+        qWarning() << "SetLocked: illegal caller:" << executable;
         return;
     }
 
@@ -625,12 +625,19 @@ void SessionManager::launchAutostopScripts()
     paths.append(QStandardPaths::standardLocations(QStandardPaths::ConfigLocation).first()+ QDir::separator() + "autostop");
     paths.append("/etc/xdg/autostop");
 
-    for (auto path : paths) {
+    for (const auto &path : paths) {
         QDir scriptDir(path);
-        const QFileInfoList &fileInfos = scriptDir.entryInfoList(QDir::Files);
-        for (auto info : fileInfos) {
-            qDebug() << "[autostop] script will be launched: " << info.absoluteFilePath();
-            EXEC_COMMAND("/bin/bash", QStringList() << "-c" << info.absoluteFilePath());
+        const QFileInfoList fileInfos = scriptDir.entryInfoList(QDir::Files | QDir::Executable);
+        for (const auto &info : fileInfos) {
+            const QString script = info.absoluteFilePath();
+            qDebug() << "[autostop] script will be launched: " << script;
+            QProcess process;
+            process.start(script);
+            if (!process.waitForFinished(-1)) {
+                qWarning() << "[autostop] failed to run:" << script << process.errorString();
+            } else if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
+                qWarning() << "[autostop] script failed:" << script << process.exitCode();
+            }
         }
     }
 }
