@@ -1,3 +1,10 @@
+dde-session (6.3.2) unstable; urgency=medium
+
+  * fix(session): terminate login1 session on explicit logout
+  * fix: harden lock state checks and autostop execution
+
+ -- Fangxun Zhao <zhaofangxun@uniontech.com>  Thu, 24 Dec 2026 19:38:21 +0800
+
 dde-session (6.3.1) unstable; urgency=medium
 
   * fix(systemd): stop forcing EGL for dde-shell
